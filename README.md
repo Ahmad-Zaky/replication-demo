@@ -527,6 +527,9 @@ from a different follower: `questions` from the lagging async replica, `answers`
 from the up-to-date sync replica.
 
 📄 **Step-by-step testing guide:** [docs/consistent_prefix_reads.md](docs/consistent_prefix_reads.md)
+🎬 **Animated walkthrough:** open [docs/consistent_prefix_animation.html](docs/consistent_prefix_animation.html) in a browser.
+It replays scripts 11 and 12 with real-world examples (chat, online shop, social feed) and
+ends with a guide to when to use each fix versus version vectors (script 13).
 
 #### Script 11 — The violation: answer before question
 

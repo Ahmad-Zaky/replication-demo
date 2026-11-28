@@ -1,0 +1,843 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Answer Before Question</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: partitions + timeline (left) beside caption and detail (right); transport bar;
+   then the observer's screen and their reads over time; then the "which fix when" guide. */
+:root {
+  --bg: #f2f4f7;
+  --surface: #ffffff;
+  --sunk: #e9edf2;
+  --ink: #1a2130;
+  --muted: #5c6678;
+  --line: #d9dee6;
+  --warn: #b86a00;
+  --warn-bg: #fff3df;
+  --ok: #23845a;
+  --ok-bg: #e4f4ec;
+  --x: #2d68d6;   /* the cause: question / order / post */
+  --y: #8549d2;   /* the effect: answer / payment / comment */
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f131a; --surface: #171c26; --sunk: #1f2633; --ink: #e5e9f0; --muted: #9aa4b5;
+    --line: #2b3342; --warn: #f0a443; --warn-bg: #3a2a12; --ok: #4cc28c; --ok-bg: #15301f;
+    --x: #6d9cf2; --y: #b48cf0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f131a; --surface: #171c26; --sunk: #1f2633; --ink: #e5e9f0; --muted: #9aa4b5;
+  --line: #2b3342; --warn: #f0a443; --warn-bg: #3a2a12; --ok: #4cc28c; --ok-bg: #15301f;
+  --x: #6d9cf2; --y: #b48cf0;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.55 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 48px;
+}
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 16px; }
+header { display: grid; gap: 8px; }
+h1 { font: 700 clamp(26px, 4vw, 38px)/1.1 var(--font-display); margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+.lede { margin: 0; color: var(--muted); max-width: 78ch; }
+code, .mono { font-family: var(--font-mono); font-size: 0.92em; }
+.eyebrow { font: 600 11px/1 var(--font-body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+a { color: var(--x); }
+
+/* scenario picker */
+.picker { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--surface); }
+.seg button { border: 0; border-radius: 0; padding: 8px 13px; font-weight: 500; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+
+/* stage */
+.stage { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 920px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 12px; align-content: start; min-width: 0; }
+.side { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.panel-head { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.modetag { font: 600 11px/1 var(--font-body); letter-spacing: .04em; padding: 5px 8px; border-radius: 99px; background: var(--sunk); color: var(--muted); }
+.modetag.bad { background: var(--warn-bg); color: var(--warn); }
+.modetag.good { background: var(--ok-bg); color: var(--ok); }
+
+/* timeline ruler */
+.timeline { display: grid; gap: 4px; }
+.clock { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.clock b { font: 600 20px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.clock small { color: var(--muted); font-size: 12px; }
+.ruler { position: relative; height: 64px; margin: 0 30px; }
+.ruler .axis { position: absolute; left: 0; right: 0; top: 42px; height: 2px; background: var(--line); }
+.ruler .tick { position: absolute; top: 38px; width: 1px; height: 10px; background: var(--line); }
+.ruler .tlbl { position: absolute; top: 51px; transform: translateX(-50%); font: 500 10.5px/1 var(--font-mono); color: var(--muted); }
+.ruler .win { position: absolute; top: 36px; height: 14px; border-radius: 3px; }
+.ruler .win.bad { background: color-mix(in srgb, var(--warn) 28%, transparent); }
+.ruler .win.held { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--warn) 25%, transparent) 0 4px, transparent 4px 8px); }
+.ruler .ev { position: absolute; top: 0; transform: translateX(-50%); font: 600 10.5px/1.1 var(--font-mono); white-space: nowrap; padding: 3px 5px; border-radius: 4px; background: var(--sunk); color: var(--cc); }
+.ruler .ev::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: 26px; background: var(--cc); }
+.ruler .ev.r2 { top: 17px; }
+.ruler .ev.r2::after { height: 9px; }
+.ruler .head { position: absolute; top: 30px; width: 2px; height: 26px; background: var(--ink); transform: translateX(-1px); }
+.ruler .head::before { content: ""; position: absolute; left: -4px; top: -6px; border: 5px solid transparent; border-top-color: var(--ink); }
+
+/* partitions */
+.parts { display: grid; gap: 10px; }
+.prow { display: grid; grid-template-columns: 112px minmax(0, 1fr) 46px minmax(0, 1fr); gap: 8px; align-items: stretch; padding: 9px; border-radius: 9px; background: var(--sunk); border-left: 4px solid var(--pc); }
+.prow.unused { opacity: .75; grid-template-columns: minmax(0, 1fr); border-left-style: dashed; }
+@media (max-width: 600px) {
+  .prow { grid-template-columns: minmax(0, 1fr); }
+  .wire { min-height: 22px; }
+  .wire i { width: 2px !important; height: 100% !important; margin: 0 auto; }
+  .wire.on i { background: linear-gradient(180deg, var(--pc) 50%, transparent 50%) 0 0 / 2px 10px; animation-name: stream-down; }
+}
+.pname { display: grid; gap: 2px; align-content: center; min-width: 0; }
+.pname b { font: 600 14px/1.2 var(--font-display); color: var(--pc); overflow-wrap: anywhere; }
+.pname small { color: var(--muted); font-size: 11.5px; line-height: 1.3; }
+.pbox { display: grid; gap: 6px; align-content: start; padding: 8px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); min-width: 0; }
+.ptitle { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; align-items: center; font: 600 12.5px/1.2 var(--font-display); }
+.badge { font: 600 10px/1 var(--font-body); letter-spacing: .03em; padding: 3px 6px; border-radius: 99px; }
+.badge.slow { background: var(--warn-bg); color: var(--warn); }
+.badge.fresh { background: var(--ok-bg); color: var(--ok); }
+.badge.eye { background: var(--sunk); color: var(--ink); }
+.log { display: flex; gap: 5px; flex-wrap: wrap; min-height: 38px; align-content: flex-start; }
+.log .none { font-size: 11.5px; color: var(--muted); align-self: center; }
+.pos { font: 500 11px/1.3 var(--font-mono); color: var(--muted); }
+.pos b { color: var(--ink); font-weight: 600; }
+.wire { display: grid; align-content: center; justify-items: center; gap: 3px; font: 500 10px/1 var(--font-mono); color: var(--muted); }
+.wire i { display: block; width: 100%; height: 2px; background: var(--line); }
+.wire.on i { background: linear-gradient(90deg, var(--pc) 50%, transparent 50%) 0 0 / 10px 2px; animation: stream .7s linear infinite; }
+@keyframes stream { to { background-position: 10px 0; } }
+@keyframes stream-down { to { background-position: 0 10px; } }
+
+/* chips (writes) */
+.chip { display: grid; gap: 3px; padding: 5px 7px; border-radius: 7px; background: var(--surface); border: 1.5px solid var(--cc); font-size: 12px; line-height: 1.2; min-width: 0; }
+.chip .ctop { display: flex; gap: 6px; align-items: center; }
+.chip .ctop b { font: 700 11px/1 var(--font-mono); color: var(--surface); background: var(--cc); padding: 3px 5px; border-radius: 4px; }
+.chip .dep { font: 500 10.5px/1.2 var(--font-mono); color: var(--y); }
+.chip.ghost { border-style: dashed; background: transparent; }
+.chip.ghost .ctop { opacity: .65; }
+.chip .cd { display: grid; gap: 2px; }
+.chip .cd i { display: block; height: 4px; border-radius: 9px; background: var(--warn); width: 0; }
+.chip .cd small { font: 500 10px/1.1 var(--font-mono); color: var(--warn); }
+.chip.enter { animation: pop .45s cubic-bezier(.2,.9,.3,1.3); }
+@keyframes pop { from { opacity: 0; transform: scale(.6); } }
+
+/* caption */
+.caption { display: grid; gap: 6px; }
+.caption .step { font: 600 12px/1 var(--font-mono); color: var(--muted); }
+.caption h2 { margin: 0; font: 700 21px/1.2 var(--font-display); text-wrap: balance; }
+.caption p { margin: 0; font-size: 14.5px; }
+.caption .rule { margin-top: 2px; padding: 8px 10px; background: var(--sunk); border-radius: 6px; font-size: 13.5px; }
+
+/* detail box */
+.detail { border: 1px dashed var(--line); border-radius: 8px; padding: 12px; min-height: 140px; display: grid; gap: 9px; align-content: start; }
+.dtitle { font: 600 13.5px/1.25 var(--font-display); }
+.prefixes { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; }
+.pf { display: grid; gap: 3px; justify-items: start; padding: 7px 8px; border-radius: 7px; border: 1.5px solid var(--line); background: var(--sunk); font-size: 12px; transition: all .25s; }
+.pf .seq { display: flex; gap: 4px; align-items: center; min-height: 20px; font: 500 12px/1 var(--font-mono); color: var(--muted); }
+.pf small { color: var(--muted); font-size: 11px; }
+.pf.bad { border-style: dashed; }
+.pf.cur { border-color: var(--ok); background: var(--ok-bg); }
+.pf.cur.bad { border-color: var(--warn); border-style: solid; background: var(--warn-bg); }
+.pf.cur small { color: var(--ink); }
+.tag { font: 700 11px/1 var(--font-mono); color: var(--surface); background: var(--cc); padding: 3px 5px; border-radius: 4px; }
+.outcome { font-size: 13px; padding: 7px 10px; border-radius: 6px; background: var(--sunk); border-left: 3px solid var(--muted); }
+.outcome.ok { border-left-color: var(--ok); }
+.outcome.bad { border-left-color: var(--warn); }
+.outcome.held { border-left-color: var(--warn); border-left-style: dashed; }
+pre.sql { margin: 0; padding: 9px 11px; border-radius: 7px; background: var(--sunk); font: 500 12px/1.55 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.sql .dim { color: var(--muted); }
+pre.sql .hl { background: color-mix(in srgb, var(--y) 18%, transparent); border-radius: 3px; }
+.kv { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; font-size: 12.5px; }
+.kv .k { color: var(--muted); display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.kv .k code { color: var(--ink); font-weight: 500; }
+.kv .k small { font-size: 11px; }
+.kv > code, .kv > .ok, .kv > .bad { justify-self: end; white-space: nowrap; }
+.kv code { font-weight: 600; }
+.kv .ok { color: var(--ok); font-weight: 700; } .kv .bad { color: var(--warn); font-weight: 700; }
+.seqs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 520px) { .seqs { grid-template-columns: minmax(0, 1fr); } }
+.seqs ol { margin: 0; padding: 8px 8px 8px 26px; border-radius: 7px; background: var(--sunk); font-size: 12.5px; display: grid; gap: 4px; }
+.seqs .h { font: 600 12.5px/1.2 var(--font-display); margin-bottom: 4px; display: block; }
+.seqs .good .h { color: var(--ok); } .seqs .bad .h { color: var(--warn); }
+.bridge { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 520px) { .bridge { grid-template-columns: minmax(0, 1fr); } }
+.bridge > div { display: grid; gap: 5px; padding: 9px; border-radius: 7px; background: var(--sunk); font-size: 12.5px; align-content: start; }
+.bridge b { font: 600 13px/1.2 var(--font-display); }
+.vec { display: inline-flex; gap: 2px; font: 500 11px/1 var(--font-mono); flex-wrap: wrap; }
+.vec span { min-width: 22px; padding: 3px 2px; text-align: center; border-radius: 3px; background: var(--surface); border-bottom: 2px solid var(--vc); }
+
+/* controls */
+.controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+button { font: 600 14px/1 var(--font-body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button:focus-visible { outline: 2px solid var(--x); outline-offset: 2px; }
+button.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); min-width: 96px; }
+button:disabled { opacity: .4; cursor: default; }
+.dots { display: flex; gap: 5px; flex-wrap: wrap; margin-left: auto; align-items: center; }
+.dots button { width: 26px; height: 26px; padding: 0; border-radius: 50%; font: 500 11px/1 var(--font-mono); }
+.dots button[aria-current="step"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.dots .sep { font: 600 10px/1 var(--font-body); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); white-space: nowrap; margin: 0 2px 0 4px; padding: 3px 0 3px 9px; border-left: 1px solid var(--line); }
+.dots .sep:first-child { border-left: 0; padding-left: 0; margin-left: 0; }
+.hint { font-size: 12px; color: var(--muted); }
+
+/* observer row */
+.obsrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 16px; }
+@media (max-width: 920px) { .obsrow { grid-template-columns: minmax(0, 1fr); } }
+.app { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); }
+.apphead { display: flex; gap: 8px; justify-content: space-between; align-items: center; flex-wrap: wrap; padding: 8px 11px; background: var(--sunk); border-bottom: 1px solid var(--line); font: 600 13px/1.2 var(--font-display); }
+.apphead small { font: 500 11px/1.2 var(--font-body); color: var(--muted); }
+.feed { display: grid; gap: 8px; padding: 11px; min-height: 150px; align-content: start; }
+.feed .empty { color: var(--muted); font-size: 13px; padding: 14px 0; text-align: center; }
+.item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 9px; padding: 8px 10px; border-radius: 9px; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--cc); }
+.item.enter { animation: slidein .45s ease-out; }
+.item.reply { margin-left: 26px; }
+.item.warn { background: var(--warn-bg); border-color: color-mix(in srgb, var(--warn) 40%, transparent); border-left-color: var(--warn); }
+.item .av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 700 13px/1 var(--font-display); color: var(--surface); background: var(--cc); }
+.item b { font-size: 13px; }
+.item p { margin: 1px 0 0; font-size: 13.5px; }
+.item .flag { display: block; margin-top: 4px; color: var(--warn); font-weight: 600; font-size: 12px; }
+@keyframes slidein { from { opacity: 0; transform: translateY(6px); } }
+.heldbox { margin: 0 11px 11px; padding: 7px; border-radius: 8px; border: 1px dashed var(--line); display: grid; gap: 6px; }
+.heldbox.has { border-color: color-mix(in srgb, var(--warn) 60%, transparent); }
+.heldbox.has .eyebrow { color: var(--warn); }
+.heldbox .item { opacity: .75; margin-left: 0; }
+.heldbox .none { font-size: 12px; color: var(--muted); }
+
+.strip { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 3px; }
+.cell { display: grid; place-items: center; height: 30px; border-radius: 4px; font: 600 10px/1 var(--font-mono); background: var(--sunk); color: var(--muted); border: 1.5px solid transparent; }
+.cell.future { background: transparent; border: 1px dashed var(--line); }
+.cell.x { background: color-mix(in srgb, var(--ok) 25%, var(--surface)); color: var(--ink); }
+.cell.xy { background: var(--ok); color: var(--surface); }
+.cell.bad { background: var(--warn); color: var(--surface); }
+.cell.held { background: var(--warn-bg); color: var(--warn); border: 1.5px dashed var(--warn); }
+.cell.now { outline: 2px solid var(--ink); outline-offset: 1px; }
+.stripaxis { display: flex; justify-content: space-between; font: 500 10.5px/1 var(--font-mono); color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; gap: 5px; align-items: center; }
+.legend .cell { width: 16px; height: 14px; display: inline-block; }
+.tally { font-size: 13.5px; }
+.tally b { font-family: var(--font-mono); }
+.mini { display: grid; gap: 4px; }
+.mini + .mini { margin-top: 4px; }
+.mini .mh { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; flex-wrap: wrap; }
+.mini .mh b { font: 600 13px/1.2 var(--font-display); }
+.mini .strip .cell { height: 18px; font-size: 0; }
+
+/* guide */
+.guide { display: grid; gap: 14px; }
+.guide h2 { margin: 0; font: 700 clamp(22px, 3vw, 28px)/1.15 var(--font-display); }
+.guide > p { margin: 0; max-width: 80ch; color: var(--muted); }
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 980px) { .cards { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--cc); border-radius: 10px; padding: 14px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+.card .eyebrow { color: var(--cc); }
+.card h3 { margin: 0; font: 700 18px/1.2 var(--font-display); }
+.card p { margin: 0; font-size: 14px; }
+.card h4 { margin: 4px 0 0; font: 600 12px/1 var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.card ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13.5px; }
+.card li b { font-weight: 600; }
+.card .cost { font-size: 13px; padding: 8px 10px; border-radius: 6px; background: var(--sunk); }
+.decide { display: grid; gap: 8px; counter-reset: q; }
+.q { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 11px 13px; border-radius: 9px; background: var(--surface); border: 1px solid var(--line); }
+@media (max-width: 620px) { .q { grid-template-columns: auto minmax(0, 1fr); } .q .ans { grid-column: 2; justify-self: start; } }
+.q::before { counter-increment: q; content: counter(q); width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--sunk); font: 600 12px/1 var(--font-mono); }
+.q p { margin: 0; font-size: 14px; }
+.q small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.q .ans { font: 600 12.5px/1.2 var(--font-body); padding: 6px 10px; border-radius: 99px; color: var(--surface); background: var(--cc); white-space: nowrap; }
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 760px; font-size: 13px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 11px; border-bottom: 1px solid var(--line); }
+thead th { font: 600 12px/1.2 var(--font-body); letter-spacing: .03em; color: var(--muted); background: var(--sunk); }
+tbody th { font-weight: 600; color: var(--muted); width: 150px; }
+tbody tr:last-child > * { border-bottom: 0; }
+.note { font-size: 13.5px; padding: 10px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .wire.on i, .chip.enter, .item { animation: none !important; }
+  * { transition: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Answer Before Question</h1>
+    <p class="lede">A replay of scripts 11 and 12. Two causally related writes land in two partitions, and one partition's follower runs 5 seconds behind. First, an observer sees the effect without its cause (script 11). Then come the two fixes: put both writes in one partition (script 12 Part A), or record the dependency and hold the effect back (script 12 Part B). Pick a real-world example; the mechanics are the same in all three.</p>
+    <div class="picker">
+      <span class="eyebrow">Example</span>
+      <div class="seg" id="scenarios" role="group" aria-label="Real-world example"></div>
+    </div>
+  </header>
+
+  <section class="stage">
+    <div class="panel">
+      <div class="panel-head">
+        <span class="eyebrow">Partitions · each has its own leader and follower</span>
+        <span class="modetag" id="modetag"></span>
+      </div>
+      <div class="timeline">
+        <div class="clock"><b id="clock"></b><small id="clockNote"></small></div>
+        <div class="ruler" id="ruler"></div>
+      </div>
+      <div class="parts" id="parts"></div>
+    </div>
+    <div class="side">
+      <section class="panel caption" aria-live="polite">
+        <span class="step" id="stepNo"></span>
+        <h2 id="stepTitle"></h2>
+        <p id="stepText"></p>
+        <div class="rule" id="stepRule" hidden></div>
+      </section>
+      <div class="detail" id="detail"></div>
+    </div>
+  </section>
+
+  <div class="controls">
+    <button id="back" type="button">← Back</button>
+    <button id="play" type="button" class="primary">▶ Play</button>
+    <button id="next" type="button">Next →</button>
+    <button id="again" type="button" title="Run this step's clock again">↻ Replay step</button>
+    <span class="hint">or use ← → keys</span>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <section class="obsrow">
+    <div class="panel">
+      <span class="eyebrow" id="obsTitle">What the observer's screen shows</span>
+      <div class="app">
+        <div class="apphead"><span id="appName"></span><small id="appMode"></small></div>
+        <div class="feed" id="feed"></div>
+        <div class="heldbox" id="heldbox" hidden><span class="eyebrow">Held back by the reader</span><div id="held"></div></div>
+      </div>
+    </div>
+    <div class="panel">
+      <span class="eyebrow">The observer's reads over time · one poll every 0.5 s, like the scripts</span>
+      <div class="strip" id="strip"></div>
+      <div class="stripaxis"><span>0 s</span><span>2 s</span><span>4 s</span><span>6 s</span><span>8 s</span></div>
+      <div class="legend" id="legend"></div>
+      <div class="tally" id="tally"></div>
+    </div>
+  </section>
+
+  <section class="guide" id="guide">
+    <span class="eyebrow">Choosing a fix</span>
+    <h2>Which approach fits which system</h2>
+    <p>All three approaches stop readers from seeing an effect before its cause. They differ in where you pay for it: in how you partition the data (Part A), in reader latency (Part B), or in metadata and app logic (script 13). Use the cheapest one that covers how your writes depend on each other.</p>
+
+    <div class="cards">
+      <article class="card" style="--cc: var(--ok)">
+        <span class="eyebrow">Script 12 · Part A</span>
+        <h3>Same partition: one log orders everything</h3>
+        <p>Choose the partition key so writes that can depend on each other always land in the same partition. One partition has one log, and a follower replays that log in order. Every read is a prefix, so nothing extra is needed at read time.</p>
+        <h4>Good fit</h4>
+        <ul>
+          <li><b>Chat sharded by conversation.</b> Messages, edits and reactions in a channel share one log, so a reply can never appear before the message it replies to.</li>
+          <li><b>Event streams keyed by entity.</b> A Kafka topic keyed by <code>order_id</code>: <i>created → paid → shipped</i> stay in order for every consumer, because Kafka only orders messages within a partition.</li>
+          <li><b>Event sourcing, one stream per aggregate.</b> A bank account's ledger: a withdrawal is never replayed before the deposit that funded it.</li>
+          <li><b>Multi-tenant SaaS sharded by tenant.</b> One tenant's data never spans shards, so their own views are always consistent.</li>
+        </ul>
+        <h4>Breaks down when</h4>
+        <ul>
+          <li>Causality crosses the key: Sam's comment (Sam's shard) on Lena's post (Lena's shard), or a transfer between two accounts.</li>
+          <li>One key gets too hot. A huge channel or a celebrity's post becomes one overloaded partition.</li>
+        </ul>
+        <div class="cost"><b>Cost:</b> nothing per read. You pay in the data model: the partition key is chosen for causality, not only for load spreading.</div>
+      </article>
+
+      <article class="card" style="--cc: var(--y)">
+        <span class="eyebrow">Script 12 · Part B</span>
+        <h3>Causal token: remember the position you depend on</h3>
+        <p>The effect stores the log position of its cause (an LSN, an offset, a commit timestamp). A reader holds the effect back until the copy it reads the cause from has reached that position. This works when the cause lives in one log with a single position counter.</p>
+        <h4>Good fit</h4>
+        <ul>
+          <li><b>Read-your-writes on read replicas.</b> After a write, the API returns the commit LSN in a cookie or header. The next request uses a replica only once <code>pg_last_wal_replay_lsn()</code> has reached it, and otherwise waits or reads from the leader.</li>
+          <li><b>MongoDB causally consistent sessions.</b> Reads carry <code>afterClusterTime</code>, so a secondary waits until it has applied the operation the session depends on.</li>
+          <li><b>CQRS read models and search indexes.</b> The write returns the event's offset. The UI shows “your order” only once the read model has processed up to that offset.</li>
+          <li><b>Cross-service references with a single dependency.</b> The payments service stores the order's position from the orders service, and the support dashboard checks it before showing the payment.</li>
+        </ul>
+        <h4>Breaks down when</h4>
+        <ul>
+          <li>A write depends on many independent logs. One position per log quickly turns into a vector.</li>
+          <li>You need to know whether two writes were <i>concurrent</i>. A token can say “after X”; it can't say “neither saw the other”.</li>
+        </ul>
+        <div class="cost"><b>Cost:</b> the token has to be carried through every write, and effects show up at the speed of the slowest copy (or the read falls back to the leader).</div>
+      </article>
+
+      <article class="card" style="--cc: var(--x)">
+        <span class="eyebrow">Script 13</span>
+        <h3>Version vectors: one counter per writer</h3>
+        <p>Every write carries a counter for each log it might depend on. Readers show a write only when everything it has seen is visible, and they can tell “replied to” from “concurrent”. You need this when no single log sees every write.</p>
+        <h4>Good fit</h4>
+        <ul>
+          <li><b>Multi-leader across regions.</b> Each datacenter accepts writes locally, and edits from different regions must be ordered, or flagged as concurrent.</li>
+          <li><b>Leaderless (Dynamo-style) stores.</b> Riak keeps (dotted) version vectors per key so concurrent writes become siblings instead of silently overwriting each other, like the shopping-cart merge in Amazon's Dynamo paper.</li>
+          <li><b>Offline-first and collaborative apps.</b> Each device edits while offline and syncs later. CRDT libraries track per-replica causality in the same way.</li>
+          <li><b>Group chat with a log per participant.</b> The script 13 scenario: four simultaneous answers, a reply to one of them, and every screen ending up in the same order.</li>
+        </ul>
+        <h4>Breaks down when</h4>
+        <ul>
+          <li>There are many short-lived writers. Vectors grow with every writer and need pruning.</li>
+        </ul>
+        <div class="cost"><b>Cost:</b> metadata on every write, delivery logic in every reader, and a merge or tie-break rule for concurrent writes.</div>
+      </article>
+    </div>
+
+    <div class="decide">
+      <div class="q" style="--cc: var(--ok)"><p>Can every write that might depend on another share one partition key?<small>Messages by conversation, events by order, ledger entries by account.</small></p><span class="ans">Same partition</span></div>
+      <div class="q" style="--cc: var(--y)"><p>If not: does each write depend on things in one ordered log, and does the writer know the position when it writes?<small>One leader's WAL, one Kafka partition, one commit timestamp.</small></p><span class="ans">Causal token</span></div>
+      <div class="q" style="--cc: var(--x)"><p>If not: many writers, no shared log, and readers must know “after” from “concurrent”?<small>Multi-leader, leaderless, offline devices, a log per user.</small></p><span class="ans">Version vectors</span></div>
+    </div>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th></th><th>Same partition (12 A)</th><th>Causal token (12 B)</th><th>Version vectors (13)</th></tr></thead>
+        <tbody>
+          <tr><th>Who decides the order</th><td>The partition's single log</td><td>The cause's log, through its position counter</td><td>Each reader, by comparing vectors</td></tr>
+          <tr><th>Stored per write</th><td>Nothing extra</td><td>One position, e.g. <code>depends_on_lsn</code></td><td>One counter per writer or log</td></tr>
+          <tr><th>Extra work per read</th><td>None</td><td>Compare a replica's position with the token, hold or wait</td><td>Delivery check, hold-back queue, deterministic sort</td></tr>
+          <tr><th>Can tell concurrent writes apart</th><td>No, the log just picks an order</td><td>No</td><td>Yes</td></tr>
+          <tr><th>Visible delay for the effect</th><td>The partition's own lag</td><td>Until the slowest dependency catches up</td><td>Until everything it saw is visible</td></tr>
+          <tr><th>Typical systems</th><td>Kafka keyed topics, sharding by conversation, tenant or aggregate</td><td>LSN-aware replica routing, MongoDB causal sessions, read models that wait for an offset</td><td>Riak, Dynamo-style stores, multi-leader sync, CRDT-based collaboration</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="note">A fourth option: databases such as Spanner and CockroachDB give every commit a cluster-wide timestamp. A read at one snapshot timestamp across all shards is a consistent prefix by construction. That is the causal token idea with a single global clock, paid for in clock coordination on every write.</p>
+    <p class="note">Related: <a href="consistent_prefix_reads.md">consistent_prefix_reads.md</a> (how to run scripts 11 and 12) · <a href="version_vectors_animation.html">version_vectors_animation.html</a> (script 13, animated)</p>
+  </section>
+</div>
+
+<script>
+const LAG = 5, GAP = 2, T0 = -1, TEND = 8;
+const POS = { base: "0/405E288", x: "0/405E2B0", y: "0/405E2F8" };
+const AT = { X: 0, Y: GAP };
+const POLLS = Array.from({ length: 16 }, (_, i) => 0.25 + i * 0.5);
+
+const SCEN = {
+  chat: {
+    label: "Chat", app: "Chat · #future-sight", observer: "someone opening the chat", opens: "Someone opens the chat.",
+    X: { who: "Mr. Poons", av: "P", chip: "Q", noun: "question", text: "How far into the future can you see, Mrs. Cake?", part: "questions" },
+    Y: { who: "Mrs. Cake", av: "C", chip: "A", noun: "answer", text: "About ten seconds usually, Mr. Poons.", part: "answers" },
+    why: "The book's example: the app stores questions and answers in different partitions.",
+    cantShare: "for example, answers are stored with the person who answered rather than with the question",
+    sameKey: "chat-42", keyName: "conversation_id",
+    anomaly: "Mrs. Cake is answering a question nobody has asked.",
+  },
+  shop: {
+    label: "Online shop", app: "Support dashboard · order #8812", observer: "a support agent opening order #8812", opens: "A support agent opens order #8812.",
+    X: { who: "Orders service", av: "O", chip: "O", noun: "order", text: "Order #8812 placed: 1 × headphones, $59", part: "orders" },
+    Y: { who: "Payments service", av: "$", chip: "P", noun: "payment", text: "$59 captured for order #8812", part: "payments" },
+    why: "The orders service and the payments service each own their own database.",
+    cantShare: "two services, two databases, each owned by a different team",
+    sameKey: "order-8812", keyName: "order_id",
+    anomaly: "A payment for an order that doesn't exist. The agent flags it as fraud and starts a refund.",
+  },
+  social: {
+    label: "Social feed", app: "Feed", observer: "a friend opening their feed", opens: "A friend opens their feed.",
+    X: { who: "Lena", av: "L", chip: "P", noun: "post", text: "We got engaged! 💍", part: "posts" },
+    Y: { who: "Sam", av: "S", chip: "C", noun: "comment", text: "Congratulations!! 🎉", part: "comments" },
+    why: "Posts are sharded by their author and comments by their commenter, and Lena and Sam live on different shards.",
+    cantShare: "a comment lives on its commenter's shard, and the post's author is almost always on another one",
+    sameKey: "post-1931", keyName: "post_id",
+    anomaly: "“Congratulations!!” under nothing. Congratulations on what?",
+  },
+};
+let scKey = "chat";
+try { const s = localStorage.getItem("cpr-scenario"); if (s && SCEN[s]) scKey = s; } catch (e) {}
+let sc = SCEN[scKey];
+
+const tag = w => `<span class="tag" style="--cc:var(--${w.toLowerCase()})">${sc[w].chip}</span>`;
+const MODES = {
+  naive: { tag: "Script 11 · no guarantee", cls: "bad", appMode: "reads each partition from its own follower" },
+  same:  { tag: "Script 12 A · same partition", cls: "good", appMode: "reads one follower" },
+  lsn:   { tag: "Script 12 B · causal token", cls: "good", appMode: "reads both followers, checks the dependency" },
+};
+
+/* What the observer sees at time t. X is applied on its lagging follower at t = LAG. */
+function obs(mode, t) {
+  const xVis = t >= AT.X + LAG;
+  if (mode === "same") return { x: xVis, y: t >= AT.Y + LAG, held: false, bad: false };
+  const yArr = t >= AT.Y;
+  if (mode === "naive") return { x: xVis, y: yArr, held: false, bad: yArr && !xVis };
+  return { x: xVis, y: yArr && xVis, held: yArr && !xVis, bad: false };  // replay ≥ depends_on ⇔ X applied
+}
+const code = o => o.bad ? "bad" : o.held ? "held" : o.x && o.y ? "xy" : o.x ? "x" : "none";
+
+const STEPS = [
+  { mode: "naive", t: [T0, T0], detail: "prefix",
+    title: "Two partitions, two followers, different lag",
+    text: () => `The ${sc.X.noun} goes to the ${sc.X.part} partition and the ${sc.Y.noun} to the ${sc.Y.part} partition. ${sc.why} Each partition has its own leader and follower, and the observer reads each partition from its follower. The ${sc.X.part} follower runs 5 seconds behind. The ${sc.Y.part} follower is up to date.`,
+    rule: () => `Scripts 11 and 12 build this on the 3-node cluster: one leader, with questions read from the async replica (made to lag with <code>recovery_min_apply_delay = '5s'</code>) and answers read from the sync replica. Two streams with different lag give the same effect.` },
+  { mode: "naive", t: [T0, 0], detail: "prefix",
+    title: () => `t = 0 s · The ${sc.X.noun} is written`,
+    text: () => `${sc.X.who} writes the ${sc.X.noun}. It commits on the ${sc.X.part} leader and streams to its follower straight away. The follower receives it but holds it for 5 seconds before applying it, so nobody reading that follower can see it until t = 5 s.`,
+    rule: () => `Received isn't the same as visible. A follower only shows a write once it has replayed (applied) it.` },
+  { mode: "naive", t: [0, GAP], detail: "prefix",
+    title: () => `t = 2 s · The ${sc.Y.noun} is written, because of the ${sc.X.noun}`,
+    text: () => `${sc.Y.who} saw the ${sc.X.noun} on the leader and writes the ${sc.Y.noun}. It couldn't exist without the ${sc.X.noun}: it is causally after it. It commits on the ${sc.Y.part} leader, and that partition's follower has no lag, so it is visible almost at once.`,
+    rule: () => `On the leaders the order is right: the ${sc.X.noun} committed at 0 s, the ${sc.Y.noun} at 2 s.` },
+  { mode: "naive", t: [GAP, LAG - 0.3], detail: "prefix",
+    title: () => `t = 2–5 s · The observer sees the ${sc.Y.noun} without the ${sc.X.noun}`,
+    text: () => `${sc.opens} The ${sc.Y.part} follower already has the ${sc.Y.noun}; the ${sc.X.part} follower doesn't have the ${sc.X.noun} yet. ${sc.anomaly} The window lasts lag − gap = 5 − 2 = 3 seconds.`,
+    rule: () => `Each follower is consistent on its own. The broken view comes from combining two followers that are at different points in time, a state that never existed on any leader.` },
+  { mode: "naive", t: [LAG - 0.3, TEND], detail: "prefix",
+    title: "t = 5 s · The lag ends and the page looks right",
+    text: () => `The ${sc.X.part} follower applies the ${sc.X.noun}, and both now show in the right order. Like every replication-lag effect, it heals itself. But anyone who loaded the page during those 3 seconds saw something impossible, and may already have acted on it.`,
+    rule: () => `Script 11 reports the same thing as a count: “the observer saw the answer WITHOUT its question in N of M samples”.` },
+
+  { mode: "same", t: [T0, GAP], detail: "prefix",
+    title: "Fix 1 · Put both writes in one partition",
+    text: () => `Shard by <code>${sc.keyName}</code> instead, so related writes land together. Both the ${sc.X.noun} and the ${sc.Y.noun} are appended to the log of partition ${sc.sameKey}, in commit order. The observer reads the whole thing from one follower, and to make the point it's the lagging one.`,
+    rule: () => `A follower replays one log in order, so whatever it shows is a prefix of the leader's history: maybe old, never reordered.` },
+  { mode: "same", t: [GAP, TEND], detail: "prefix",
+    title: "Lagging, but always a prefix",
+    text: () => `Watch the observer: nothing until 5 s, then the ${sc.X.noun} alone, then both at 7 s. The follower lags the whole time, so the view is stale, but the ${sc.Y.noun} never shows without its ${sc.X.noun}. Compare the reads-over-time strip with script 11's.`,
+    rule: () => `Stale is allowed. Out of order is not. Lag only decides which prefix you see.` },
+
+  { mode: "lsn", t: [T0, 0], detail: "token",
+    title: "Fix 2 · Keep the partitions, record the dependency",
+    text: () => `Sometimes the two writes can't share a partition: ${sc.cantShare}. So the partitions stay split as in script 11, with the same lag. When the ${sc.X.noun} commits, the writer reads the ${sc.X.part} leader's log position right after the commit: ${POS.x}.`,
+    rule: () => `In script 12 that's <code>SELECT pg_current_wal_lsn()</code> on the leader right after the INSERT. Any follower that has replayed up to this position must contain the ${sc.X.noun}.` },
+  { mode: "lsn", t: [0, GAP], detail: "token",
+    title: () => `The ${sc.Y.noun} carries depends_on = ${POS.x}`,
+    text: () => `${sc.Y.who} writes the ${sc.Y.noun}, and its row stores <code>depends_on_lsn = ${POS.x}</code>: “don't show me to anyone who can't see ${sc.X.part} up to ${POS.x}”. The ${sc.Y.noun} reaches its fresh follower at once, exactly like in script 11.`,
+    rule: () => `This is causal metadata. The leaders ignore it; only readers use it.` },
+  { mode: "lsn", t: [GAP, LAG - 0.3], detail: "check",
+    title: () => `The reader holds the ${sc.Y.noun} back`,
+    text: () => `Before showing the ${sc.Y.noun}, the reader asks the ${sc.X.part} follower how far it has replayed. It's at ${POS.base}, below the dependency ${POS.x}, so the ${sc.X.noun} might not be there yet. The ${sc.Y.noun} goes into the held-back box instead of on screen. It's the same data that broke script 11; this time the reader just doesn't use it yet.`,
+    rule: () => `<code>pg_last_wal_replay_lsn()</code> on the ${sc.X.part} follower, compared with the ${sc.Y.noun}'s <code>depends_on_lsn</code>.` },
+  { mode: "lsn", t: [LAG - 0.3, TEND], detail: "check",
+    title: "Replay passes the dependency, and both appear together",
+    text: () => `At 5 s the ${sc.X.part} follower applies the ${sc.X.noun}, and its replay position moves to ${POS.x}. The check passes, and the reader shows the ${sc.X.noun} and the ${sc.Y.noun} together. The ${sc.Y.noun} appeared 3 seconds later than in script 11, but never alone.`,
+    rule: () => `The price: one extra check per read, and effects appear only as fast as their slowest dependency.` },
+  { mode: "lsn", t: [TEND, TEND], detail: "order",
+    title: () => `Check the position first, then read the ${sc.X.noun}`,
+    text: () => `Every statement on a follower takes its own snapshot. If the reader checks the position first and it passes, the read of the ${sc.X.noun} that follows starts after replay passed the ${sc.X.noun}, so it must see it. In the other order there's a gap: the read can run just before replay and miss the ${sc.X.noun}, then the check runs just after and passes, and the ${sc.Y.noun} shows alone.`,
+    rule: () => `Script 12 does it in this order: <code>replayed</code> first, then <code>question</code>.` },
+  { mode: "lsn", t: [TEND, TEND], detail: "compare", tag: "Recap · left side: end of Part B",
+    title: "Same lag, three readers",
+    text: () => `All three runs had the same 5-second lag and the same 2-second gap. Only the way the data was partitioned or read changed. Script 11 showed the ${sc.Y.noun} without the ${sc.X.noun}; both fixes never did.`,
+    rule: () => `Neither fix removes the lag. They only make sure a read never shows a state that didn't happen.` },
+  { mode: "lsn", t: [TEND, TEND], detail: "bridge", tag: "Recap · left side: end of Part B",
+    title: "One dependency, one number. Many writers, a vector.",
+    text: () => `Fix 2 worked because the ${sc.Y.noun} depended on one thing, in one log, with one position counter. In script 13, five people write to five independent logs, and a reply can depend on messages from several of them. One number can't express that, so each message carries a counter per log: a version vector. Think of depends_on_lsn as a vector with a single slot.`,
+    rule: () => `A vector also tells readers something a single position can't: that two messages are concurrent, so neither has to wait for the other.` },
+];
+const GROUPS = [[0, "Script 11", "the problem"], [5, "Part A", "script 12 · same partition"], [7, "Part B", "script 12 · causal token"], [12, "Recap", "compare and what comes next"]];
+
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const $ = id => document.getElementById(id);
+const val = v => typeof v === "function" ? v() : v;
+const pct = t => ((t - T0) / (TEND - T0)) * 100;
+let step = 0, curT = T0, raf = null, timer = null, playing = false, lastSig = null, lastStripSig = null;
+let prevKeys = new Set(), nextKeys = new Set();
+
+/* ── partitions ───────────────────────────────────────── */
+function partsOf(mode) {
+  if (mode === "same") return [
+    { name: sc.sameKey, sub: `sharded by ${sc.keyName}`, lag: LAG, writes: ["X", "Y"], pc: "var(--ok)", read: true },
+    { name: sc.Y.part, unused: true },
+  ];
+  return [
+    { name: sc.X.part, sub: "partition 1", lag: LAG, writes: ["X"], pc: "var(--x)", read: true },
+    { name: sc.Y.part, sub: "partition 2", lag: 0, writes: ["Y"], pc: "var(--y)", read: true },
+  ];
+}
+function chip(w, where, o = {}) {
+  const k = where + w + (o.ghost ? "g" : "");
+  nextKeys.add(k);
+  return `<span class="chip ${o.ghost ? "ghost" : ""} ${prevKeys.has(k) || reduced ? "" : "enter"}" style="--cc:var(--${w.toLowerCase()})">
+    <span class="ctop"><b>${sc[w].chip}</b><span>${sc[w].noun}</span></span>
+    ${o.dep ? `<span class="dep">depends_on ${POS.x}</span>` : ""}
+    ${o.ghost ? `<span class="cd" data-at="${AT[w]}"><i></i><small></small></span>` : ""}</span>`;
+}
+function renderParts(mode, t) {
+  $("parts").innerHTML = partsOf(mode).map((p, idx) => {
+    if (p.unused) return `<div class="prow unused" style="--pc:var(--line)"><div class="pname"><b>${p.name}</b>
+      <small>not used now: both writes are keyed by <code>${sc.keyName}</code></small></div></div>`;
+    const committed = p.writes.filter(w => t >= AT[w]);
+    const applied = committed.filter(w => t >= AT[w] + p.lag);
+    const dep = w => mode === "lsn" && w === "Y";
+    const lead = committed.map(w => chip(w, "L" + idx, { dep: dep(w) })).join("") || `<span class="none">empty</span>`;
+    const foll = committed.map(w => chip(w, "F" + idx, { ghost: !applied.includes(w), dep: dep(w) })).join("") || `<span class="none">empty</span>`;
+    const inFlight = committed.length > applied.length;
+    const posAfter = list => list.length ? (list[list.length - 1] === "Y" ? POS.y : POS.x) : POS.base;
+    const showPos = idx === 0;
+    return `<div class="prow" style="--pc:${p.pc}">
+      <div class="pname"><b>${p.name}</b><small>${p.sub}</small></div>
+      <div class="pbox"><span class="ptitle">Leader</span><div class="log">${lead}</div>
+        ${showPos ? `<span class="pos">log at <b>${posAfter(committed)}</b></span>` : `<span class="pos">its own log</span>`}</div>
+      <div class="wire ${inFlight ? "on" : ""}"><span>WAL</span><i></i></div>
+      <div class="pbox"><span class="ptitle">Follower
+          <span>${p.lag ? `<span class="badge slow">lags ${p.lag} s</span>` : `<span class="badge fresh">up to date</span>`}
+          <span class="badge eye">observer reads</span></span></span>
+        <div class="log">${foll}</div>
+        ${showPos ? `<span class="pos">replayed to <b>${posAfter(applied)}</b></span>` : `<span class="pos">applies as it receives</span>`}</div>
+    </div>`;
+  }).join("");
+}
+
+/* ── timeline ruler ───────────────────────────────────── */
+function renderRuler(mode) {
+  const ticks = Array.from({ length: TEND + 1 }, (_, i) => i);
+  const ev = [[AT.X, "X", `${sc.X.chip} commits`], [AT.Y, "Y", `${sc.Y.chip} commits`], [AT.X + LAG, "X", `${sc.X.chip} visible`]];
+  if (mode === "same") ev.push([AT.Y + LAG, "Y", `${sc.Y.chip} visible`]);
+  const win = mode === "naive" ? `<span class="win bad" style="left:${pct(GAP)}%;width:${pct(LAG) - pct(GAP)}%" title="${sc.Y.noun} without ${sc.X.noun}"></span>`
+            : mode === "lsn" ? `<span class="win held" style="left:${pct(GAP)}%;width:${pct(LAG) - pct(GAP)}%" title="${sc.Y.noun} held back"></span>` : "";
+  $("ruler").innerHTML = `<span class="axis"></span>${win}
+    ${ticks.map(i => `<span class="tick" style="left:${pct(i)}%"></span><span class="tlbl" style="left:${pct(i)}%">${i}s</span>`).join("")}
+    ${ev.map(([at, w, l], i) => `<span class="ev ${i % 2 ? "r2" : ""}" style="left:${pct(at)}%;--cc:var(--${w.toLowerCase()})">${l}</span>`).join("")}
+    <span class="head" id="head"></span>`;
+}
+
+/* ── observer screen ──────────────────────────────────── */
+function item(w, o = {}) {
+  const k = "I" + w + (o.held ? "h" : "") + (o.bad ? "b" : "");
+  nextKeys.add(k);
+  return `<div class="item ${w === "Y" ? "reply" : ""} ${o.bad ? "warn" : ""} ${prevKeys.has(k) || reduced ? "" : "enter"}" style="--cc:var(--${w.toLowerCase()})">
+    <span class="av">${sc[w].av}</span><div><b>${sc[w].who}</b><p>${sc[w].text}</p>
+    ${o.bad ? `<span class="flag">⚠ ${sc.anomaly}</span>` : ""}${o.held ? `<span class="flag">waiting for the ${sc.X.part} follower to reach ${POS.x}</span>` : ""}</div></div>`;
+}
+function renderScreen(mode, t) {
+  const o = obs(mode, t);
+  $("appName").textContent = sc.app;
+  $("appMode").textContent = MODES[mode].appMode;
+  $("obsTitle").textContent = `What the observer's screen shows · ${sc.observer}`;
+  const items = [];
+  if (o.x) items.push(item("X"));
+  if (o.y) items.push(item("Y", { bad: o.bad }));
+  $("feed").innerHTML = items.join("") || `<div class="empty">Nothing to show yet.</div>`;
+  $("heldbox").hidden = mode !== "lsn";
+  $("heldbox").classList.toggle("has", o.held);
+  $("held").innerHTML = o.held ? item("Y", { held: true }) : `<span class="none">Nothing waiting.</span>`;
+}
+
+/* ── reads over time ──────────────────────────────────── */
+const CELL = { none: () => "·", x: () => sc.X.chip, xy: () => sc.X.chip + sc.Y.chip, bad: () => sc.Y.chip + "!", held: () => sc.Y.chip + "…" };
+function stripHTML(mode, t) {
+  const seen = POLLS.filter(p => p <= t + 1e-9);
+  return POLLS.map((p, i) => {
+    if (p > t + 1e-9) return `<span class="cell future" title="t=${p}s"></span>`;
+    const c = code(obs(mode, p));
+    return `<span class="cell ${c} ${i === seen.length - 1 ? "now" : ""}" title="t=${p}s">${CELL[c]()}</span>`;
+  }).join("");
+}
+function tallyOf(mode, t) {
+  const seen = POLLS.filter(p => p <= t + 1e-9).map(p => code(obs(mode, p)));
+  return { n: seen.length, bad: seen.filter(c => c === "bad").length, held: seen.filter(c => c === "held").length };
+}
+function renderStrip(mode, t) {
+  $("strip").innerHTML = stripHTML(mode, t);
+  $("legend").innerHTML = [
+    ["none", "nothing yet"], ["x", `${sc.X.noun} only`], ["xy", "both, in order"],
+    ...(mode === "naive" ? [["bad", `${sc.Y.noun} without ${sc.X.noun}`]] : []),
+    ...(mode === "lsn" ? [["held", `${sc.Y.noun} held back`]] : []),
+  ].map(([c, l]) => `<span><i class="cell ${c}"></i>${l}</span>`).join("");
+  const { n, bad, held } = tallyOf(mode, t);
+  $("tally").innerHTML = n === 0 ? `<span style="color:var(--muted)">No reads yet.</span>`
+    : `${sc.Y.noun[0].toUpperCase() + sc.Y.noun.slice(1)} without ${sc.X.noun}: <b>${bad} of ${n}</b> reads` +
+      (mode === "lsn" ? ` · held back in <b>${held}</b>` : "");
+}
+
+/* ── detail box ───────────────────────────────────────── */
+function renderDetail(s, t) {
+  const box = $("detail"), mode = s.mode, o = obs(mode, t), c = code(o);
+  if (s.detail === "prefix") {
+    const states = [["none", "", "nothing yet"], ["x", tag("X"), `${sc.X.noun} only`], ["xy", `${tag("X")}→${tag("Y")}`, "both, in order"], ["bad", tag("Y"), "never existed"]];
+    const cur = c === "held" ? "x" : c;
+    const out = c === "bad"
+      ? `<div class="outcome bad">The ${sc.X.part} follower still shows the history from <b>before 0 s</b>; the ${sc.Y.part} follower already shows the write from <b>2 s</b>. Glued together, they form a state no leader ever had.</div>`
+      : t < 0 ? `<div class="outcome">Nothing written yet. Watch which of these states the observer goes through.</div>`
+      : `<div class="outcome ok">What the observer sees is a prefix of the real history${mode === "same" ? ", even though the follower is 5 s behind" : ""}.</div>`;
+    box.innerHTML = `<span class="dtitle">Is the observer's view a prefix of what really happened?</span>
+      <div class="prefixes">${states.map(([k, seq, l]) => `<div class="pf ${k === "bad" ? "bad" : ""} ${k === cur ? "cur" : ""}">
+        <span class="seq">${seq || "∅"}</span><small>${l}</small></div>`).join("")}</div>${out}`;
+  } else if (s.detail === "token") {
+    const second = t >= AT.Y;
+    box.innerHTML = `<span class="dtitle">The writer records what the ${sc.Y.noun} depends on</span>
+      <pre class="sql"><span class="dim">-- 1. on the ${sc.X.part} leader</span>
+INSERT INTO ${sc.X.part} VALUES (…);
+SELECT pg_current_wal_lsn();   <span class="dim">→ ${t >= 0 ? POS.x : "…"}</span>
+
+<span class="${second ? "hl" : "dim"}"><span class="dim">-- 2. on the ${sc.Y.part} leader${second ? "" : " (in 2 s)"}</span>
+INSERT INTO ${sc.Y.part} (…, depends_on_lsn)
+  VALUES (…, '${POS.x}');</span></pre>
+      <div class="outcome">Any follower whose replay position is ≥ <code>${POS.x}</code> is guaranteed to contain the ${sc.X.noun}. Script 12 writes both rows to one <code>conversation</code> table, with the partition in its <code>part</code> column.</div>`;
+  } else if (s.detail === "check") {
+    const ok = o.x, replay = ok ? POS.x : POS.base;
+    box.innerHTML = `<span class="dtitle">The reader's check, on every poll</span>
+      <div class="kv">
+        <span class="k"><code>${sc.Y.noun}.depends_on_lsn</code><small>read from the ${sc.Y.part} follower</small></span><code>${POS.x}</code>
+        <span class="k"><code>pg_last_wal_replay_lsn()</code><small>run on the ${sc.X.part} follower</small></span><code>${replay}</code>
+        <span class="k">replay ≥ depends_on?</span><span class="${ok ? "ok" : "bad"}">${ok ? "✓ yes" : "✗ no"}</span>
+      </div>
+      <div class="outcome ${ok ? "ok" : "held"}">${ok ? `Show the ${sc.Y.noun}. The ${sc.X.noun} is guaranteed to be on the ${sc.X.part} follower, so they appear together.`
+        : `Hold the ${sc.Y.noun} back. Showing it now could put it on screen without its ${sc.X.noun}. Check again on the next poll.`}</div>`;
+  } else if (s.detail === "order") {
+    box.innerHTML = `<span class="dtitle">Two statements, two snapshots: order matters</span>
+      <div class="seqs">
+        <div class="good"><span class="h">✓ Check, then read (script 12)</span><ol>
+          <li>replay = <code>pg_last_wal_replay_lsn()</code> → ${POS.x}</li><li>${POS.x} ≥ depends_on ✓</li>
+          <li>read the ${sc.X.noun}: snapshot taken <i>after</i> replay passed it → found</li><li>show both ✓</li></ol></div>
+        <div class="bad"><span class="h">✗ Read, then check</span><ol>
+          <li>read the ${sc.X.noun}: snapshot just <i>before</i> replay → not found</li><li><i>follower applies the ${sc.X.noun}</i></li>
+          <li>replay = ${POS.x} ≥ depends_on ✓</li><li>show the ${sc.Y.noun} … without its ${sc.X.noun} ⚠</li></ol></div>
+      </div>`;
+  } else if (s.detail === "compare") {
+    box.innerHTML = `<span class="dtitle">Reads over 8 seconds, 5 s lag, 2 s gap</span>` + ["naive", "same", "lsn"].map(m => {
+      const { n, bad, held } = tallyOf(m, TEND);
+      return `<div class="mini"><div class="mh"><b>${MODES[m].tag}</b>
+        <span>${bad ? `<b style="color:var(--warn)">${bad} of ${n}</b> broken` : `0 of ${n} broken`}${m === "lsn" ? ` · ${held} held` : ""}</span></div>
+        <div class="strip">${stripHTML(m, TEND)}</div></div>`;
+    }).join("") + `<div class="outcome">Part A: the ${sc.Y.noun} shows at 7 s (its partition's own lag). Part B: at 5 s (when its dependency catches up). Script 11: at 2 s, but alone.</div>`;
+  } else if (s.detail === "bridge") {
+    const vv = [["P", 1, "--x"], ["A", 1, "--ok"], ["B", 1, "--y"], ["C", 2, "--warn"], ["D", 1, "--muted"]];
+    box.innerHTML = `<div class="bridge">
+      <div><b>Script 12 Part B</b><span>One dependency, one log:</span>
+        <span class="vec"><span style="--vc:var(--x)">${sc.X.part}: ${POS.x}</span></span>
+        <small>“show me after ${sc.X.part} reaches this position”</small></div>
+      <div><b>Script 13</b><span>Carol's reply C2, five logs:</span>
+        <span class="vec">${vv.map(([k, n, c]) => `<span style="--vc:var(${c})">${k}${n}</span>`).join("")}</span>
+        <small>“show me after P1, A1, B1, C1 and D1”</small></div></div>
+      <div class="outcome">Next: <a href="version_vectors_animation.html">Four Answers, One Order</a>, the script 13 animation.</div>`;
+  }
+}
+
+/* ── frame loop ───────────────────────────────────────── */
+/* Discrete state only changes at a few instants, so each section re-renders only when
+   its own inputs change (keeps CSS animations from restarting on every poll). */
+function frame(t) {
+  curT = t;
+  const s = STEPS[step];
+  const marks = [0, GAP, LAG, GAP + LAG].filter(m => t >= m).length;
+  const worldSig = [step, scKey, marks].join("|");
+  const stripSig = worldSig + "|" + POLLS.filter(p => p <= t + 1e-9).length;
+  if (worldSig !== lastSig) {
+    nextKeys = new Set();
+    renderParts(s.mode, t);
+    renderScreen(s.mode, t);
+    renderDetail(s, t);
+    prevKeys = nextKeys;
+    lastSig = worldSig;
+  }
+  if (stripSig !== lastStripSig) { renderStrip(s.mode, t); lastStripSig = stripSig; }
+  $("clock").textContent = t < 0 ? "t = −1.0 s" : `t = ${t.toFixed(1)} s`;
+  $("clockNote").textContent = t < 0 ? "before anything is written" : t >= TEND ? "end of the run" : "";
+  const head = $("head"); if (head) head.style.left = pct(t) + "%";
+  document.querySelectorAll(".cd").forEach(el => {
+    const at = +el.dataset.at, k = Math.max(0, Math.min(1, (t - at) / LAG));
+    el.querySelector("i").style.width = (k * 100) + "%";
+    el.querySelector("small").textContent = `received · applies in ${Math.max(0, at + LAG - t).toFixed(1)} s`;
+  });
+}
+function runClock(from, to, done) {
+  cancelAnimationFrame(raf);
+  if (reduced || from === to) { frame(to); done && done(); return; }
+  const dur = Math.max(900, (to - from) * 1000);
+  const start = performance.now();
+  const tick = now => {
+    const k = Math.min(1, (now - start) / dur);
+    frame(from + (to - from) * k);
+    if (k < 1) raf = requestAnimationFrame(tick); else done && done();
+  };
+  raf = requestAnimationFrame(tick);
+}
+
+function render(animate) {
+  const s = STEPS[step];
+  $("stepNo").textContent = `Step ${step + 1} of ${STEPS.length}`;
+  $("stepTitle").textContent = val(s.title);
+  $("stepText").innerHTML = val(s.text);
+  const rule = val(s.rule);
+  $("stepRule").hidden = !rule;
+  $("stepRule").innerHTML = rule || "";
+  $("modetag").textContent = s.tag || MODES[s.mode].tag;
+  $("modetag").className = "modetag " + (s.tag ? "" : MODES[s.mode].cls);
+  renderRuler(s.mode);
+  lastSig = lastStripSig = null;
+  $("back").disabled = step === 0;
+  $("next").disabled = step === STEPS.length - 1;
+  document.querySelectorAll(".dots button").forEach((b, i) => {
+    b.setAttribute("aria-current", i === step ? "step" : "false");
+    b.title = `Step ${i + 1}: ${val(STEPS[i].title)}`;
+    b.setAttribute("aria-label", b.title);
+  });
+  if (animate) runClock(s.t[0], s.t[1], scheduleNext);
+  else { cancelAnimationFrame(raf); frame(s.t[1]); scheduleNext(); }
+}
+function go(n, animate = n === step + 1) {
+  step = Math.max(0, Math.min(STEPS.length - 1, n));
+  render(animate);
+}
+
+function setPlaying(on) {
+  playing = on;
+  $("play").textContent = on ? "❚❚ Pause" : (step === STEPS.length - 1 ? "↺ Replay" : "▶ Play");
+  clearTimeout(timer);
+  if (on) scheduleNext();
+}
+function scheduleNext() {
+  clearTimeout(timer);
+  if (!playing) return;
+  timer = setTimeout(() => {
+    if (step >= STEPS.length - 1) return setPlaying(false);
+    go(step + 1, true);
+    if (step >= STEPS.length - 1) setPlaying(false);
+  }, 6500);
+}
+
+/* ── wiring ───────────────────────────────────────────── */
+Object.entries(SCEN).forEach(([k, v]) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = v.label; b.dataset.k = k;
+  b.setAttribute("aria-pressed", k === scKey);
+  b.addEventListener("click", () => {
+    scKey = k; sc = SCEN[k];
+    try { localStorage.setItem("cpr-scenario", k); } catch (e) {}
+    document.querySelectorAll("#scenarios button").forEach(x => x.setAttribute("aria-pressed", x.dataset.k === k));
+    prevKeys = new Set();
+    render(false);
+  });
+  $("scenarios").appendChild(b);
+});
+STEPS.forEach((s, i) => {
+  const g = GROUPS.find(([at]) => at === i);
+  if (g) { const l = document.createElement("span"); l.className = "sep"; l.textContent = g[1]; l.title = g[2]; $("dots").appendChild(l); }
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = i + 1;
+  b.addEventListener("click", () => { setPlaying(false); go(i, false); });
+  $("dots").appendChild(b);
+});
+$("back").addEventListener("click", () => { setPlaying(false); go(step - 1, false); });
+$("next").addEventListener("click", () => { setPlaying(false); go(step + 1, true); });
+$("again").addEventListener("click", () => { setPlaying(false); render(true); });
+$("play").addEventListener("click", () => {
+  if (playing) return setPlaying(false);
+  if (step === STEPS.length - 1) go(0, true);
+  setPlaying(true);
+});
+document.addEventListener("keydown", e => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (e.key === "ArrowRight") { setPlaying(false); go(step + 1, true); }
+  if (e.key === "ArrowLeft") { setPlaying(false); go(step - 1, false); }
+});
+render(false);
+</script>
+</body>
+</html>

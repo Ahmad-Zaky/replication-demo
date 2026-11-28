@@ -9,6 +9,11 @@
 > *"This guarantee says that if a sequence of writes happens in a certain order,
 > then anyone reading those writes will see them appear in the same order."*
 
+> 🎬 **Prefer to watch it first?** Open
+> [consistent_prefix_animation.html](consistent_prefix_animation.html) in a browser.
+> It replays scripts 11 and 12 step by step, with three real-world examples, and
+> compares when to use each fix versus version vectors (script 13).
+
 ---
 
 ## 1. The anomaly in one picture
